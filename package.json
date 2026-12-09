@@ -2,7 +2,7 @@
   "name": "steam-game-swap",
   "private": true,
   "scripts": {
-    "dev": "pnpm run --parallel dev:web dev:emulators",
+    "dev": "node scripts/dev.mjs",
     "dev:api": "pnpm --filter @steam-game-swap/api dev",
     "dev:web": "pnpm --filter @steam-game-swap/web dev",
     "dev:emulators": "firebase emulators:start",
