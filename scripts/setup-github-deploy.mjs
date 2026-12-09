@@ -1,6 +1,7 @@
 /**
- * Creates a GitHub Actions deploy identity for Firebase Hosting:
+ * Creates a GitHub Actions deploy identity for Firebase Functions + Hosting:
  * service account + Workload Identity Federation (OIDC, no JSON key).
+ * Only workflows running on the main branch can use it.
  *
  * Uses the logged-in Firebase CLI session.
  */
@@ -14,6 +15,8 @@ const SA_EMAIL = `${SA_ID}@${PROJECT_ID}.iam.gserviceaccount.com`;
 const POOL_ID = "github-actions";
 const PROVIDER_ID = "github";
 const GITHUB_REPO = "jkl3848/steam-game-swap";
+const RUNTIME_SA_EMAIL = `${PROJECT_NUMBER}-compute@developer.gserviceaccount.com`;
+const WIF_CONDITION = `assertion.repository == "${GITHUB_REPO}" && assertion.ref == "refs/heads/main"`;
 
 const require = createRequire(import.meta.url);
 
@@ -121,6 +124,13 @@ async function grantProjectRoles(token) {
     "roles/firebasehosting.admin",
     "roles/serviceusage.serviceUsageConsumer",
     "roles/firebase.viewer",
+    // Update the api and scheduler functions.
+    "roles/cloudfunctions.developer",
+    "roles/cloudscheduler.admin",
+    // Check that secrets exist. Does not include reading their values.
+    "roles/secretmanager.viewer",
+    // The CLI refreshes the Pub/Sub and Eventarc service identities on each deploy.
+    "roles/serviceusage.serviceUsageAdmin",
   ];
   const delays = [5000, 10000, 20000];
   let lastError;
@@ -160,7 +170,7 @@ async function grantProjectRoles(token) {
         token,
         { policy },
       );
-      console.log("Granted Hosting deploy roles to service account");
+      console.log("Granted deploy roles to service account");
       return;
     } catch (e) {
       lastError = e;
@@ -206,7 +216,7 @@ async function ensureWif(token) {
           "attribute.repository": "assertion.repository",
           "attribute.repository_owner": "assertion.repository_owner",
         },
-        attributeCondition: `assertion.repository == "${GITHUB_REPO}"`,
+        attributeCondition: WIF_CONDITION,
         oidc: {
           issuerUri: "https://token.actions.githubusercontent.com",
         },
@@ -215,11 +225,48 @@ async function ensureWif(token) {
     console.log(`Created WIF provider ${PROVIDER_ID}`);
   } catch (e) {
     if (e.status === 409) {
-      console.log(`WIF provider ${PROVIDER_ID} already exists`);
+      await google(
+        "PATCH",
+        `https://iam.googleapis.com/v1/${providerParent}/${PROVIDER_ID}?updateMask=attributeCondition`,
+        token,
+        { attributeCondition: WIF_CONDITION },
+      );
+      console.log(`WIF provider ${PROVIDER_ID} already exists; limited it to main`);
     } else {
       throw e;
     }
   }
+}
+
+/** Deploying a function requires actAs on the account it runs as. */
+async function grantActAsRuntime(token) {
+  const role = "roles/iam.serviceAccountUser";
+  const member = `serviceAccount:${SA_EMAIL}`;
+  const resource = `projects/${PROJECT_ID}/serviceAccounts/${RUNTIME_SA_EMAIL}`;
+  const policy = await google(
+    "POST",
+    `https://iam.googleapis.com/v1/${resource}:getIamPolicy`,
+    token,
+    {},
+  );
+  policy.bindings ??= [];
+  let binding = policy.bindings.find((b) => b.role === role);
+  if (!binding) {
+    binding = { role, members: [] };
+    policy.bindings.push(binding);
+  }
+  if (binding.members.includes(member)) {
+    console.log("Deploy account can already act as the functions runtime account");
+    return;
+  }
+  binding.members.push(member);
+  await google(
+    "POST",
+    `https://iam.googleapis.com/v1/${resource}:setIamPolicy`,
+    token,
+    { policy },
+  );
+  console.log("Allowed deploy account to act as the functions runtime account");
 }
 
 async function bindWifToSa(token) {
@@ -267,11 +314,13 @@ async function main() {
   if (!token) throw new Error("Empty access token from Firebase CLI");
   await enableApis(token);
   await ensureServiceAccount(token);
-  await grantProjectRoles(token);
+  // Limit the identity to main before giving it more access.
   await ensureWif(token);
+  await grantProjectRoles(token);
+  await grantActAsRuntime(token);
   await bindWifToSa(token);
   console.log(`
-GitHub Actions can now deploy Hosting as ${SA_EMAIL}
+GitHub Actions can now deploy Functions and Hosting as ${SA_EMAIL}
 Provider: projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${POOL_ID}/providers/${PROVIDER_ID}
 Repo: ${GITHUB_REPO}
 `);

@@ -1,11 +1,18 @@
-# Deploy the Vue SPA to Firebase Hosting when main is updated.
+# Deploy the API (Cloud Functions), then the Vue SPA (Hosting), when main is updated.
+# Functions go first: if that step fails, the site is not updated, so it never
+# runs ahead of the API it calls.
 # Uses GitHub OIDC (no JSON key in secrets). See scripts/setup-github-deploy.mjs.
-name: Deploy Firebase Hosting on merge
+name: Deploy to Firebase on merge
 
 on:
   push:
     branches:
       - main
+
+# One deploy at a time; never cancel one halfway through.
+concurrency:
+  group: firebase-deploy
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -32,6 +39,10 @@ jobs:
         with:
           workload_identity_provider: projects/807163395777/locations/global/workloadIdentityPools/github-actions/providers/github
           service_account: github-hosting@steam-game-swap-dev.iam.gserviceaccount.com
+
+      # Public settings come from apps/api/.env.steam-game-swap-dev; secrets from Secret Manager.
+      - name: Deploy Functions
+        run: pnpm exec firebase deploy --only functions --project steam-game-swap-dev --non-interactive
 
       - name: Deploy Hosting
         run: npx firebase-tools@latest deploy --only hosting --project steam-game-swap-dev --non-interactive
