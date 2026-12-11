@@ -17,6 +17,7 @@
         "src/**/*.test.ts",
         ".env",
         ".env.*",
+        ".secret.local",
         "package.json.firebase-backup"
       ],
       "predeploy": [

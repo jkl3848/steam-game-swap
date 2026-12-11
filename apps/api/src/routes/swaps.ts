@@ -436,6 +436,19 @@ export async function swapRoutes(app: FastifyInstance) {
     if (body.status === "cancelled" && swap.status === "cancelled") {
       return { swap };
     }
+    if (swap.status === "cancelled" || swap.status === "completed") {
+      throw httpError("This swap is closed and can't be changed", 400);
+    }
+    if (body.status && body.status !== swap.status) {
+      const allowed: Record<string, string[]> = {
+        open: ["locked", "cancelled"],
+        locked: ["open", "cancelled"],
+        matched: ["cancelled"],
+      };
+      if (!allowed[swap.status]?.includes(body.status)) {
+        throw httpError(`Can't change a ${swap.status} swap to ${body.status}`, 400);
+      }
+    }
 
     const updated = await updateSwap(swap.id, {
       ...(body.title && { title: body.title }),
@@ -450,7 +463,7 @@ export async function swapRoutes(app: FastifyInstance) {
       ...(body.timeZone !== undefined && { timeZone: body.timeZone }),
     });
 
-    if (body.status === "cancelled" && swap.status !== "cancelled") {
+    if (body.status === "cancelled") {
       const participants = await listParticipants(updated.id);
       const cancelDm = buildCancelDm({ swapTitle: updated.title, code: updated.code });
       for (const p of participants) {
@@ -644,9 +657,9 @@ export async function swapRoutes(app: FastifyInstance) {
     const participant = await requireParticipantForSwap(request, swap.id, reply);
     const patch: Parameters<typeof updateParticipant>[2] = {};
 
+    // Discord identity comes from sign-in only; a participant must not be able to
+    // point their entry at someone else's Discord account.
     if (body.firstName) patch.firstName = body.firstName;
-    if (body.discordUserId) patch.discordUserId = body.discordUserId;
-    if (body.discordTag !== undefined) patch.discordTag = body.discordTag;
 
     if (body.steamUsername) {
       const trimmed = body.steamUsername.trim();
@@ -735,6 +748,9 @@ export async function swapRoutes(app: FastifyInstance) {
     }
 
     const participant = await requireParticipantForSwap(request, swap.id, reply);
+    if (!(await findAssignmentByGiver(swap.id, participant.id))) {
+      throw httpError("You don't have a match in this swap", 400);
+    }
     const assignment = await updateAssignmentSent(swap.id, participant.id, new Date());
     return { sentAt: assignment.sentAt };
   });

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { api } from "../api";
 import StatusBadge from "../components/StatusBadge.vue";
 
@@ -22,6 +22,19 @@ const created = ref<Swap[]>([]);
 const joined = ref<JoinedSwap[]>([]);
 const loading = ref(true);
 const error = ref("");
+const showCancelled = ref(false);
+
+const cancelledCount = computed(
+  () =>
+    joined.value.filter((s) => s.status === "cancelled").length +
+    created.value.filter((s) => s.status === "cancelled").length,
+);
+const visibleJoined = computed(() =>
+  showCancelled.value ? joined.value : joined.value.filter((s) => s.status !== "cancelled"),
+);
+const visibleCreated = computed(() =>
+  showCancelled.value ? created.value : created.value.filter((s) => s.status !== "cancelled"),
+);
 
 onMounted(async () => {
   try {
@@ -66,9 +79,12 @@ onMounted(async () => {
           <RouterLink to="/join" class="text-steam hover:underline">Join one</RouterLink>
           to get your page back here if you lose the link.
         </p>
+        <p v-else-if="!visibleJoined.length" class="text-slate-500 text-sm">
+          Nothing active right now.
+        </p>
         <ul v-else class="space-y-3">
           <li
-            v-for="swap in joined"
+            v-for="swap in visibleJoined"
             :key="swap.code"
             class="p-4 rounded-xl border border-white/10 bg-slate-900/50 flex justify-between items-center gap-3 flex-wrap"
           >
@@ -110,9 +126,12 @@ onMounted(async () => {
           You haven't created a swap yet.
           <RouterLink to="/create" class="text-steam hover:underline">Create one</RouterLink>.
         </p>
+        <p v-else-if="!visibleCreated.length" class="text-slate-500 text-sm">
+          Nothing active right now.
+        </p>
         <ul v-else class="space-y-3">
           <li
-            v-for="swap in created"
+            v-for="swap in visibleCreated"
             :key="swap.code"
             class="p-4 rounded-xl border border-white/10 bg-slate-900/50 flex justify-between items-center gap-3 flex-wrap"
           >
@@ -135,6 +154,16 @@ onMounted(async () => {
           </li>
         </ul>
       </section>
+
+      <button
+        v-if="cancelledCount"
+        type="button"
+        class="text-sm text-slate-500 hover:text-white transition"
+        @click="showCancelled = !showCancelled"
+      >
+        {{ showCancelled ? "Hide" : "Show" }} {{ cancelledCount }} cancelled
+        {{ cancelledCount === 1 ? "swap" : "swaps" }}
+      </button>
     </template>
   </div>
 </template>

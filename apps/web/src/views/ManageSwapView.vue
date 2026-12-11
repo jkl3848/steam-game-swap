@@ -93,8 +93,12 @@ function formatInstant(iso: string, timeZone: string | null): string {
 
 async function lockSignups() {
   actionError.value = "";
-  await api.patch(`/api/swaps/${code.value}`, { status: "locked" });
-  await load();
+  try {
+    await api.patch(`/api/swaps/${code.value}`, { status: "locked" });
+    await load();
+  } catch (e) {
+    actionError.value = e instanceof Error ? e.message : "Could not lock signups";
+  }
 }
 
 async function runMatch() {
@@ -297,7 +301,7 @@ const canRunMatch = computed(() => {
           Run matching
         </button>
         <button
-          v-if="data.swap.status !== 'cancelled'"
+          v-if="data.swap.status !== 'cancelled' && data.swap.status !== 'completed'"
           type="button"
           class="px-3 py-1.5 rounded border border-red-500/40 text-red-300 text-sm hover:bg-red-500/10"
           @click="cancelSwap"

@@ -81,4 +81,31 @@ describe("DashboardView", () => {
     expect(wrapper.find('a[href="/s/JOIN99/me"]').exists()).toBe(true);
     expect(wrapper.find('a[href="/swap/MADE01/manage"]').exists()).toBe(true);
   });
+
+  it("hides cancelled swaps until you ask to see them", async () => {
+    get.mockResolvedValue({
+      created: [
+        { code: "LIVE01", title: "Still going", status: "open", participantCount: 3 },
+        { code: "DEAD01", title: "Called off", status: "cancelled", participantCount: 2 },
+      ],
+      joined: [
+        { code: "DEAD02", title: "Friend cancelled", status: "cancelled", participantCount: 5, match: null },
+      ],
+    });
+
+    const wrapper = await mountDashboard();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("Still going");
+    expect(wrapper.text()).not.toContain("Called off");
+    expect(wrapper.text()).not.toContain("Friend cancelled");
+
+    const toggle = wrapper.findAll("button").find((b) => b.text().includes("2 cancelled swaps"));
+    expect(toggle).toBeTruthy();
+    await toggle!.trigger("click");
+
+    expect(wrapper.text()).toContain("Called off");
+    expect(wrapper.text()).toContain("Friend cancelled");
+    expect(wrapper.text()).toContain("Hide 2 cancelled swaps");
+  });
 });

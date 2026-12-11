@@ -3,6 +3,9 @@ dist
 .env
 .env.*
 !.env.example
+# Public production settings only, needed by CI deploys. Secrets go in Secret Manager.
+!apps/api/.env.steam-game-swap-dev
+.secret.local
 *-firebase-adminsdk-*.json
 service-account*.json
 .firebase/

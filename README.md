@@ -116,7 +116,9 @@ Locally, the swap manage page can add test people and open the swap as any of th
 
 Live site: **https://steam-game-swap-dev.web.app**
 
-Merges (and pushes) to `main` deploy Hosting via GitHub Actions (`.github/workflows/firebase-hosting-merge.yml`). The workflow authenticates with Workload Identity Federation — no service-account JSON in GitHub secrets.
+Merges (and pushes) to `main` deploy Functions, then Hosting, via GitHub Actions (`.github/workflows/firebase-hosting-merge.yml`). If Functions fail, Hosting is not updated. Firestore rules and indexes are not deployed automatically.
+
+Public production settings live in `apps/api/.env.steam-game-swap-dev`, which is committed. Never put secrets in it. The workflow authenticates with Workload Identity Federation — no service-account JSON in GitHub secrets.
 
 One-time GCP wiring (already run for this project):
 
@@ -124,9 +126,10 @@ One-time GCP wiring (already run for this project):
 node scripts/setup-github-deploy.mjs
 ```
 
-Manual deploy from your machine:
+Manual deploy from your machine (Functions first):
 
 ```bash
+pnpm deploy:functions
 pnpm deploy:hosting
 ```
 
@@ -157,7 +160,7 @@ firestore.indexes.json  Composite indexes for queries
 | `pnpm build` | Build all packages |
 | `pnpm deploy` | Deploy Hosting + Functions (Functions need Blaze) |
 | `pnpm deploy:functions` | Deploy Cloud Functions only (stages workspace deps for npm) |
-| `pnpm deploy:hosting` | Deploy Hosting only (used by GitHub Actions on `main`) |
+| `pnpm deploy:hosting` | Deploy Hosting only |
 | `pnpm test` | Web unit tests + API tests (Firestore emulator) |
 | `pnpm test:web` | Vue / create-form unit tests |
 | `pnpm test:api` | API tests under `firebase emulators:exec` |
