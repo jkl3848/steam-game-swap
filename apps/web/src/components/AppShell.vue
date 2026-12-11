@@ -52,8 +52,9 @@ async function leaveSwap() {
       <div class="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between">
         <RouterLink
           :to="user ? '/dashboard' : '/'"
-          class="font-display text-xl font-bold tracking-wide text-steam"
+          class="flex items-center gap-2 font-display text-xl font-bold tracking-wide text-steam"
         >
+          <img src="/logo.png" alt="" width="32" height="32" class="h-8 w-8 rounded-md" />
           Steam Game Swap
         </RouterLink>
         <nav class="flex items-center gap-3 text-sm">
